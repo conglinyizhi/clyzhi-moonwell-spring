@@ -1,14 +1,18 @@
+---
+import {
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/core/string" @string,
+}
+---
+
 ///|
 /// Moonwell Spring 验证脚本
 /// 跨平台：moon run verify.mbtx --target native
-import {
-  "moonbitlang/async@0.20.2",
-  "moonbitlang/async@0.20.2/fs",
-  "moonbitlang/async@0.20.2/process",
-  "moonbitlang/core/string" @string,
-}
-
-///|
+///
+/// 注意：import 必须写在文件最开头的 `---` frontmatter 里。
+/// moonc 1.0-rc 起裸 `import {` 开头会报 3001
 struct Config {
   tracked_version : String
   min_attributes : Int
@@ -87,7 +91,7 @@ async fn main {
   let mut cmd_count = 0
   for line in help_text.split("\n") {
     let s = line.to_owned()
-    if s.length() >= 2 && s[0] == ' ' && s[1] == ' ' && s[2] != ' ' {
+    if s.length() >= 3 && s[0] == ' ' && s[1] == ' ' && s[2] != ' ' {
       cmd_count = cmd_count + 1
     }
   }

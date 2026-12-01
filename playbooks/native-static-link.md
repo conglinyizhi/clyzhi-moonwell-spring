@@ -37,4 +37,5 @@ ldd  _build/native/release/build/cmd/main/main.exe   # 期望「不是动态可�
 - 体积：hello world 476KB → 1.17MB；带 C stub 的真实项目静态后 1.28MB
 - 是 glibc 静态链接而非 musl：用到 NSS 的调用（`getpwnam` 之类）会失效或告警；
   只用 socket / 文件 / D-Bus 的程序不受影响
-- 复测版本 moon `0.1.20260923`：真实项目产物静态链接并实跑通过（连上会话总线，名字冲突按预期退出）
+- 复测版本 moon `0.1.20261127`（2026-12-01）：整套做法原样复现通过（`file` → statically linked、
+  `ldd` → 非动态可执行、实跑正常）；上一轮标注是 `0.1.20260923`

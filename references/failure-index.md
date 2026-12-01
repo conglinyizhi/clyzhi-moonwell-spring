@@ -1,6 +1,6 @@
 # 常见坑：按错误表现检索
 
-这是索引，不是语言手册。命中后先读官方 skill 和当前工具输出；历史记录只解释“为什么曾经这样处理”。复测版本以各条目自带标注为准（最新一轮：moon `0.1.20260916`，2026-09-18）。
+这是索引，不是语言手册。命中后先读官方 skill 和当前工具输出；历史记录只解释“为什么曾经这样处理”。复测版本以各条目自带标注为准（最新一轮：`moon 0.1.20261127` / `moonc 1.0.0-rc1`，2026-12-01）。
 
 - 编译器报具体诊断码，或某 API 签名不确定：`moon explain --diagnostic <code-or-name>`、`moon ide doc`、官方 `moonbit-orientation`
 - **按报错原文检索要留神新版把标识符包进了反引号**（`0.1.20260921` 起）
@@ -9,7 +9,7 @@
   - 做法：搜关键词（`unexpected token`、`Did you mean`）而不是整句
 
 - **想查错误码 / warning 全集，不要另建索引**：`moon explain --diagnostic` 不带参数就会列出全部
-  （前半是约 90 条 warning 的 mnemonic/description/id/state，后半是 `Available non-warning diagnostics`），
+  （前半是约 99 条 warning 的 mnemonic/description/id/state，后半是 `Available non-warning diagnostics`），
   且它来自**本机编译器**本身，比抄一份静态索引可靠。`moon explain --diagnostic 4014`（可省 `E`）
   给出完整解释与错误示例；`moon explain --attribute` 列全部属性
 - 不在终端时查单个码：`https://docs.moonbitlang.com/en/latest/language/error_codes/E0001.html`
@@ -142,10 +142,14 @@
   - 修法：测试里一律 `@lib.foo(...)`。纯枚举构造子（`Exec`、`Bash`、`Unsupported`）**不报这个警告**，要不要一起限定自定
   - 条数会少报：实测报告 245 条、实际 247 处（按 245 改完后又冒出 2 条），见上一条的同一结论
 
-- **`Warning (implicit_impl_as_method)`：The methods m from `impl T for X` are implicit promoted as regular method for `X`. This behavior is deprecated and will be removed in the future.**
-  - 现象：`x.m()` 能编译，但有 deprecated 警告，将来会失效
-  - 修法：在定义 impl 的包里加 `pub extend X with T::{m}`；不想暴露就给它加 `#deprecated`
-  - 实测：加 `pub extend` 后从 1 warning 降到 0 warnings
+- **`Error: [4015] Type X has no method m`：`impl` 方法不再隐式提升为普通方法**（moonc 1.0-rc 起，2026-12-01 实测 `0.1.20261127`）
+  - 现象：`impl T for X with fn m` 之后写 `x.m()`，直接编译失败
+    `Type X has no method m. (hint: did you mean T::m? impl cannot be invoked directly as method unless explicitly promoted via extend)`
+  - 定性变了：旧版本是 `implicit_impl_as_method` 警告「将来会失效」，**现在已经是硬 error**
+  - 修法：在定义 impl 的包里写 `pub extend X with T::{m}`；不想暴露就给它加 `#deprecated`
+  - 写法只有一种成立：`pub extend X with T::{m}`；`pub extend X::T::{m}` 和 `pub extend X : T with m` 都是 parse error
+  - 影响面：老代码和老依赖会整片编译不过，`moonbitlang/async@0.20.2` 本身就是这么废的；升级工具链先扫 `x.m()` 这类调用
+  - 实测：加 `pub extend` 后 0 error
   - 补录（2026-09-24，moon `0.1.20260921`）：`derive` 会带出三簇，且**报告条数少于实际处数**——
     Eq 先报 77 条，修完 Eq 才冒出 Debug 的 49 条与 ToJson 的 21 条（实际 105 处）。
     所以判据是「修到 0 warnings」，不是「跟报告的数字对上」
@@ -273,6 +277,12 @@
   - 修法：extern 只声明返回 `@js_async.Promise[T]`，async 留给调用方的 MoonBit 函数
   - 同族：`async () => ...` 也是 parse error（`async` 只能在 `fn` 前）；箭头函数靠上下文推断 async-ness，直接写 `() => { ... }`
 
+- **``Parse error, unexpected `fn f[T]`, you may expect `fn[T] f` ``：泛型函数写法变了**（moonc 1.0-rc，2026-12-01 实测）
+  - 现象：`fn id[T](x : T) -> T` 这种老写法直接 parse error
+  - 修法：类型参数放到 `fn` 后面、函数名前面 —— `fn[T] id(x : T) -> T`
+  - 同一形态在 std 里可见：`@env.exit` 的签名就是 `pub fn[T] exit(Int32) -> T`
+  - 扫描要点：老代码里所有 `fn name[...]` 形式的泛型定义都要翻
+
 ## 静默错解：没有 error，只有容易淹掉的 warning（2026-09-17 实测，moon 0.1.20260916）
 
 本节每条都以「会看到什么」开头。它们全部**不报 error**，是本轮写一个约 3k 行的解析器时踩到的；
@@ -342,28 +352,58 @@
 这些坑的共同点：命令能跑起来，或者报错文本本身极具误导性，按报错原文搜搜不到。
 该批以 moon `0.1.20260904`（2026-09-10 逐条复现）为准；后加条目自带版本标注。
 
-- **`.mbtx` 脚本默认编译目标是 wasm，不是 native**
-  - 表现：`extern "c" fn` 报 `Error: [4156] extern "C" is unsupported in wasm backend`；
-    `@process.spawn_orphan` / `read_from_process` 报 `Value spawn_orphan not found in package process`
-  - 根因：不是 API 不存在，是 `@process` 的进程 / 管道部分在 wasm 后端里就没有
+- **`moon <命令> | head` 会让 moon 自己 SIGABRT 并留 core dump**（`0.1.20261127`，2026-12-01 实测）
+  - 表现：`moon explain --diagnostic | head -3` 退出码 **134**，stderr 打出
+    `thread 'main' panicked at library/std/src/io/stdio.rs:1165:9: failed printing to stdout: Broken pipe (os error 32)`，
+    接着是 `moon has accidentally crashed` 提示，并在 `/var/lib/systemd/coredump/` 留一个 core
+  - 判据：读端关闭那一刻写端还有没有待写数据。`head -1000`（读到 EOF）、`cat`、`> file` 都不崩；
+    `head -3`、`grep -m1`、`less` 提前退出会崩。跟输出总量无关，13KB 的诊断输出照样能踩
+  - 两种退出码：stderr 完好时按 Rust 常规 panic 退 **101**、不留 core；`2>&1 | head` 时 panic 消息也写不出去，
+    二次 panic → abort → **134 + core**
+  - 根因：Rust std 在 unix 上启动就把 SIGPIPE 设成 `SIG_IGN`（`library/std/src/sys/pal/unix/mod.rs`），
+    moon 的 `crates/moon/src/main.rs` 没有恢复默认处置，`println!` 拿到 EPIPE 就 panic，panic 逃出 main 后 abort
+  - 影响：`set -e` 脚本和 CI 把 134 当构建失败；每次命中写一个 core。macOS 同构（同样 SIG_IGN、同样 134），
+    只是默认不落 core，改在 `~/Library/Logs/DiagnosticReports/` 留 `.ips`
+  - 绕法：**先落文件再截断**（`moon check > /tmp/log 2>&1` 再 `head -20 /tmp/log`），不要用管道直接接 head / grep / less
+  - 上游：moonbitlang/moon#472（按 stale 关闭）、#473（draft，只改 moonrun，未合并）；Rust 侧 rust-lang/rust#46016 至今 open
+
+- **`.mbtx` 的 import 必须写在 `---` frontmatter 里**（moonc 1.0-rc 起，2026-12-01 实测 `0.1.20261127`）
+  - 表现：裸 `import { ... }` 开头报
+    `Error: [3001] Import declarations outside frontmatter are not allowed. Write imports in frontmatter at the beginning of the file`
+  - 正确写法：文件第一行就是 `---`，import 块夹在两条 `---` 之间
+
+    ```text
+    ---
+    import {
+      "moonbitlang/async@0.22.11",
+      "moonbitlang/async@0.22.11/fs",
+    }
+    ---
+
+    fn main { ... }
+    ```
+
+  - 前面写 `///|` 注释也算错位：frontmatter 必须是文件最开头，中间不能隔别的东西
+
+- **`.mbtx` 脚本默认编译目标是 wasm，不是 native**（`0.1.20261127` 仍成立）
+  - 表现：`extern "c" fn` 报 `Error: [4156] extern "C" is unsupported in wasm backend`
   - 修法：一律 `moon run --target native foo.mbtx`
+  - 更正（2026-12-01）：`@process.spawn_orphan` 在 wasm 后端**已可用**（实测返回 64、exit 0），
+    旧记录里同批的 `Value spawn_orphan not found in package process` 不再复现
 
-- **`.mbtx` 里 `async fn main` 必须 import `moonbitlang/async` 本体**
-  - 表现：`Error: [4037] Cannot use 'async fn main': package moonbitlang/async is not imported.`
-  - 根因：只 import 子包（`.../fs`、`.../stdio`、`.../http`）不算，本体要单独列出
-  - 修法：import 列表里加不带子路径的那一行。普通包（带 moon.pkg 的）里是同样规则
+- **`.mbtx` 里 `async fn main` 不再强制 import `moonbitlang/async` 本体**（`0.1.20261127`）
+  - 现状：只 import 子包（`.../fs`）写 `async fn main` 也能跑，最多一条 `Warning: [0067] unused_async`
+  - 4037 只在真的调用 `@async.*` 符号时出现，文案变成 `Cannot use @async: package async is not imported.`
+  - 旧文案 `Cannot use 'async fn main': ...` 在 moonc 里已搜不到
 
-- **`.mbtx` 的子包 import 必须带版本号**
-  - 表现：`Failed to parse single file front matter configuration: multiple versions specified for module 'moonbitlang/async': '0.20.1' and '0.21.3'`
-  - 根因：`"moonbitlang/async@0.20.1"` 带了版本，而 `"moonbitlang/async/http"` 没带、按 registry 最新版解析，同一模块出现两个版本
-  - 修法：同一模块每一行都写成「模块@版本/子包」，如 `"moonbitlang/async@0.20.1/http"`
+- **`.mbtx` 子包 import 混用版本会失败**
+  - 表现：`multiple versions specified for module 'moonbitlang/async': '0.22.4' and '0.22.11'`
+  - 根因：一行带版本、另一行不带，后者按 registry 最新版解析，同一模块出现两个版本
+  - 修法：同一模块每一行都写成「模块@版本/子包」
 
 - **`moon build foo.mbtx` 的产物名是固定的 `single.exe`**
-  - 路径（2026-09-24 复测，moon `0.1.20260921`）：`_build/<脚本名>.mbtx/native/debug/build/single/single.exe`；
-    旧记录的 `<脚本所在目录>/_build/native/debug/build/single/single.exe` 已不对
-  - 同目录下多个 `.mbtx` 各有自己的 `single.exe`，**不再互相覆盖**（旧结论「同目录两个脚本会覆盖」已失效）
-  - 后果：同一目录下编译两个 `.mbtx` 会互相覆盖
-  - 用法：要同时持有多个脚本产物，build 完立刻 `cp` 成独立文件名再运行
+  - 路径（2026-12-01 复测，`0.1.20261127`）：`_build/<脚本名>.mbtx/native/debug/build/single/single.exe`
+  - 同目录下多个 `.mbtx` 各有自己的目录和 `single.exe`，**不互相覆盖**（实测两个脚本产物并存，旧结论「会互相覆盖」已失效）
 
 - **`println` 写重定向的 stdout 是块缓冲的；stderr 不是**
   - 现象：脚本 `println(...)` 后输出重定向到文件，**进程还在跑时文件一直是空的**；进程被 kill 时整块丢失
@@ -372,18 +412,27 @@
   - 典型受害场景：测试脚本从子进程 stdout 读端口号做握手——用 `println` 会永远等不到；
     后台服务把日志写 stdout 再被 kill，日志会整块消失，排查时看起来像「什么都没发生」
 
-- **`@fs.write_file` 不传 `create` 不会创建新文件**
-  - 表现：`OSError("@fs.open(): \"new.txt\": No such file or directory")`，**但目录明明存在**
-  - 根因：`create`（是权限值，不是布尔开关）缺省时 `create_mode` 落到 `TruncateExisting`
-  - 修法：要新建就写 `create_mode=@fs.CreateOrTruncate`
-  - 实测：同一目录下，新文件 + 默认 → 报错；新文件 + `create_mode` → 成功；已存在文件 + 默认 → 成功
-  - 这个报错极具误导性：按 `No such file or directory` 排查会去怀疑路径、权限、cwd，全都不对
+- **`@fs.write_file` 现在默认会创建新文件**（async 0.22.11，2026-12-01 实测）
+  - 现状：`create_mode` 缺省是 `CreateOrTruncate`，新文件直接写成功，不用再显式传
+  - 旧表现（2026-09 及更早）：`OSError("@fs.open(): \"new.txt\": No such file or directory")`，**但目录明明存在**
+  - 残留提醒：上游 docstring 仍写着「默认 TruncateExisting」，注释自己过期了，以实测为准
+  - 要控制行为仍可显式传 `create_mode=@fs.CreateOrTruncate` 或 `@fs.TruncateExisting`
 
 - **`moon add pkg@版本` 对已存在的依赖是 no-op**
   - 表现：`Warning: dependency 'x/y' already exists, 'moon add' will not update it. To update ... run 'moon add --upgrade x/y@<version>'`
   - 后果：**在同一个模块里连续 add 两个版本做对比，会拿到同一份代码**——据此得出「两个版本行为一样」的结论是假的
   - 修法：升级用 `moon add --upgrade x/y@<version>`；做版本对比实验时每个版本用干净模块
   - 隐蔽点：warning 不阻断流程，`moon.mod` 静默不变，很容易以为已经切过去了
+
+- **1.0-rc 拒绝加载 legacy `moon.mod.json` 格式的老包（生态断代）**（`0.1.20261127`，2026-12-01 实测）
+  - 表现：`moon add --upgrade moonbitlang/x@0.4.6` 报
+    `Error: When installing packages` / `Failed to load dependency moonbitlang/x@0.4.6` /
+    `Dependency uses the legacy moon.mod.json format. A moon.mod manifest is required.`（exit 255）
+  - 边界：**按包的 manifest 而定，不是全部老版本都废**。`moonbitlang/async@0.19.1` 拒绝，
+    `0.19.2` / `0.19.3` 正常；`moonbitlang/x` 最新 `0.5.9` 正常；
+    `hackwaly/moonback@0.6.2`、`moonbit-community/sqlite3@0.2.1` 也能装
+  - 传递依赖同样中招：`bobzhang/openseek@0.2.0` 会经 `moonbitlang/async@0.19.1` 命中同一条
+  - 处置：锁版本前先确认包的 manifest 格式，或把该依赖升到有 `moon.mod` 的版本
 
 - **`@http.Request` 的 `path` 带 query string**
   - 表现：路由匹配 `/api/meta` 失败；`/?autorun=1` 被当成一个不存在的静态文件名，返回 404
@@ -479,18 +528,19 @@
     **不要在同一进程里混用 `println` 与它**，两者缓冲策略不同会乱序
   - 实测（moon `0.1.20260921`）：改前写完一行 2s 内无输出，改后不关 stdin 5s 内读到
 
-- **`@env` 里没有 `exit`：想返回非零退出码得自己绑 libc**
-  - 表现：翻遍 `@env` 的公开方法没有 `exit`，`@process` 也不能结束当前进程；写「用法错误返回 2」时卡住
-  - 修法：`extern "C" fn exit(code : Int) = "exit"`，再在需要处调用。
-    `moonbitlang/async` 包自己的示例就是这么声明的
+- **`@env` 现在有 `exit`，不用再自己绑 libc**（2026-12-01 实测 `0.1.20261127`）
+  - 现状：`pub fn[T] exit(Int32) -> T`（`~/.moon/lib/core/env/pkg.generated.mbti`），`@env.exit(2)` 实跑 exit=2
+  - 两个细节：参数是 **Int32**，返回泛型 `T`（所以能直接用在任何表达式位置）
+  - 旧做法（2026-09 及更早）：`extern "C" fn exit(code : Int) = "exit"`，`moonbitlang/async` 示例当时就这么写
   - 连带：要保证 stderr 已写出再退出（同为直写则无此问题）
 
-- **trait 的方法不会出现在 `pkg.generated.mbti` 里**
+- **trait 方法已经出现在 `pkg.generated.mbti` 的 `pub(open) trait` 块里，但 `grep 'pub fn'` 仍搜不到**
   - 现象：`grep 'pub fn' …/pkg.generated.mbti` 找不到读/写方法，误判成「这个包没有这个能力」
-  - 根因：生成物只列 `pub fn` 与 `pub impl`；trait 体内声明的方法（如 `Reader::read`、`read_until`）不在其中
-  - 修法：直接读 trait 源码或 `moon ide doc`
-  - 实测：`@io.Reader` 实际有 `read / read_exactly / read_some / read_until / read_all`，
-    mbti 里一条都搜不到，而 `read_until` 正好是分行读入需要的那个
+  - 根因（2026-12-01 更正）：生成物现在会在 `pub(open) trait Reader { ... }` 块内列出
+    `read / read_exactly / read_some / read_until / read_all`，但这些行**不带 `pub` 前缀**，
+    所以按 `pub fn` 搜仍然空手
+  - 查法：`moon ide doc` 或直接看 mbti 里的 `trait` 块
+  - 实测：async 0.22.11 的 `src/io/pkg.generated.mbti` 里能读到这五个方法
 
 - **`ArrayView[Byte]` 与 `BytesView` 不是一个类型**
   - 现象：`@buffer.Buffer::view()` 给 `ArrayView[Byte]`，而 `@utf8.decode_lossy`、`Writer::write_bytes`
@@ -511,9 +561,11 @@
   - 修法：装完工具链先 `moon update`（命令本身官方 `moonbit-agent-guide` 已收录，这里只记症状）
   - 实测：同一个 commit，加这一步之前 CI 的 Build 失败、之后全绿
 
-- **`@json` 的构造子名与元数不是直觉那套**
-  - 现象：`Json::Bool` 报 `The type Json does not have the constructor Bool`；
-    `Json::Object(..)` 报 `requires 1 arguments, but is given 0 arguments` 并警告 `..` 多余
-  - 实际：变体是 `Null / True / False / Number / String / Array / Object`，各吃一个位置参数，
-    写 `Object(_)`、`Array(_)`、`Number(_)` 即可
+- **`@json` 的变体外部不可构造，要走函数式入口**（2026-12-01 实测 `0.1.20261127`）
+  - 现象：`@json.Json::Object({})` 报 `Error: [4036] Cannot create values of the read-only type: Object`；
+    `Json::Number(1.0)` 除 4036 外还报 `Error: [4086] The labels repr~ are required`
+  - 根因：变体声明不是 `pub(all)`，外部包只能读不能构造
+  - 可用入口：`Json::null() / Json::number / Json::object / Json::array / Json::string / Json::boolean`
+  - 旧记录里「写 `Object(_)`、`Array(_)`、`Number(_)` 即可」只在本包内成立；`Json::Bool` 这类不存在的构造子仍报
+    `The type Json does not have the constructor Bool`
   - 解析用 `@json.parse(view)`，错误类型是 `ParseError`，捕获写成**后缀式** `expr catch { err => … }`

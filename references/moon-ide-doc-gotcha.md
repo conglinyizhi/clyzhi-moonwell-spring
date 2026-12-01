@@ -19,7 +19,7 @@ async fn main {
 }
 ```
 
-对应包 `moonbitlang/async@0.20.2/fs` 的当前 target 映射也将主要文件列为 `native` 与 `wasm`；`@fs.exists`、`@fs.read_file` 等公开 API 出现在生成的 native `.mbti` 中。
+对应包 `moonbitlang/async@0.22.11/fs` 的当前 target 映射也将主要文件列为 `native` 与 `wasm`；`@fs.exists`、`@fs.read_file` 等公开 API 出现在生成的 native `.mbti` 中。
 
 ## 当前规则
 
@@ -42,7 +42,8 @@ moon version --all
 moon new probe
 # 生成 preferred_target = "wasm"
 
-# 在最小模块中加入 moonbitlang/async@0.20.2，
+# 在最小模块中加入 moonbitlang/async@0.22.11，
+# （旧记录用的是 0.20.2，该版本在 moonc 1.0-rc 下已编不过）
 # 并在可执行包的 moon.pkg 导入：
 # "moonbitlang/async" 和 "moonbitlang/async/fs" @fs
 moon check

@@ -34,13 +34,17 @@
 - `WebAssembly.instantiate(): Import #0 "wasm:js-string": module is not an object or function`：用 `WebAssembly.compile` 手动加载了 wasm；改走 ESM `import`；读 `../playbooks/js-wasm-interop.md`
 - `#export_name` 报 `can only be used in a foreign library`：包缺 `pkgtype(kind: "foreign_library")`（冒号不是等号）；读 `../playbooks/js-wasm-interop.md`
 - 导出的 async 函数在 JS 侧不能 `await`：CPS 形态，要 `@js_async.Promise::from_async` 包一层；读 `../playbooks/js-wasm-interop.md`
-- `Warning (implicit_impl_as_method)`：用 `x.m()` 调 trait 方法已废弃，需 `pub extend X with T::{m}`；读 `failure-index.md`
+- `Error: [4015] Type X has no method m`：`impl` 方法不再隐式提升为普通方法（旧版只是 warning），要 `pub extend X with T::{m}`；读 `failure-index.md`
 - `Using let statement in 'the action part of a matching case' directly is not allowed`：match 多语句分支要加 `{}`；读 `failure-index.md`
 - `Expected lower case identifier for name of let`：顶层 `let` 名必须小写（大写用 `const`）；读 `failure-index.md`
 - 本地毫秒级接口部署后变秒级、多个请求同一毫秒一起返回：SQLite WAL 下 `synchronous` 默认仍是 FULL，每写一次 fsync；读 `failure-index.md`
-- `.mbtx` 脚本报错（`extern "C" is unsupported in wasm backend` / `Value spawn_orphan not found in package process` / `Cannot use 'async fn main': package moonbitlang/async is not imported`）：默认目标是 wasm，且 `async fn main` 要求 import `moonbitlang/async` 本体；读 `failure-index.md`
+- `.mbtx` 脚本报错（`Error: [3001] Import declarations outside frontmatter` / `extern "C" is unsupported in wasm backend`）：import 必须写在文件最开头的 `---` frontmatter 里，且默认目标是 wasm，跑脚本要 `--target native`；读 `failure-index.md`
+- `multiple versions specified for module ...`：`.mbtx` frontmatter 里同一模块的 import 有一行带版本、一行不带，统一成「模块@版本/子包」；读 `failure-index.md`
+- `Dependency uses the legacy moon.mod.json format`：1.0-rc 起拒绝加载老 manifest 格式的包，升级该依赖或锁到有 `moon.mod` 的版本；读 `failure-index.md`
+- `Parse error, unexpected fn f[T], you may expect fn[T] f`：泛型函数的类型参数要写在函数名前面；读 `failure-index.md`
+- `moon <命令> | head` 报 `failed printing to stdout: Broken pipe` 并以 134 退出、留 core dump：moon 没恢复 SIGPIPE 默认处置，先落文件再截断；读 `failure-index.md`
 - `println` 到重定向的 stdout 长时间不出内容、进程被 kill 后日志整块丢失：`println` 是块缓冲，改用 `@stdio.stdout.write` 或 stderr；读 `failure-index.md`
-- `@fs.open(): ... No such file or directory` 但目录确实存在：`write_file` 不传 `create` 默认走 `TruncateExisting`，新建文件要 `create_mode`；读 `failure-index.md`
+- `@fs.open(): ... No such file or directory` 但目录确实存在：旧版 `write_file` 默认走 `TruncateExisting`，`create_mode` 缺省现在已是 `CreateOrTruncate`；读 `failure-index.md`
 - `moon add pkg@新版本` 后 `moon.mod` 没变：对已存在的依赖是 no-op，升级要 `--upgrade`；版本对比实验会拿到同一份代码；读 `failure-index.md`
 - `@http.Request.path` 匹配不上路由（如 `/?a=1` 返回 404）：它带 query string，路由前先按 `?` 切；读 `failure-index.md`
 - `App::mount` 抛 `$PanicError`、页面白屏，栈里有 `VDom::initialize`：参数是裸 id（内部用 `getElementById`），不能写 `"#app"`；读 `../playbooks/rabbita-fullstack.md`

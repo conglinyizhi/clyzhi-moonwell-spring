@@ -13,7 +13,9 @@
 - **wasm-gc**：进程内、无 IPC、字符串零拷贝直通。纯计算热点用它
   （实测字符扫描类负载比手写 JS 快约 1.6x，单次调用无编组税）
 - **native**：只能出可执行文件，进程内接不进 Node。
-  官方明确 native 后端不支持把 `foreign_library` 导出为库产物，需要导出库时只能用 Wasm 或 JavaScript
+  静态库这条路已经通了（2026-12-01 复测 `0.1.20261127`）：`supported_targets = "native"` +
+  `pkgtype(kind: "foreign_library")` + `#export_name` 能产出 `.a`，`nm -g` 里导出符号还在；
+  共享库（`.so`）仍未见到。跨语言集成还是 Wasm / JS 更省事
 
 选 native 前先算跨进程账：每次 spawn 实测约 1.5ms，常驻子进程管道往返约 52µs，
 进程内 JS 直调约 1.5µs。单次调用输入小于几十 KB 时不划算。

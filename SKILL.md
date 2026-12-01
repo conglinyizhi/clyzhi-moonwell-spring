@@ -37,10 +37,12 @@ description: >
 
 - **`no version satisfies requirement ...` / 发布包解包复检失败**：通常命中 Mooncakes registry 或依赖传播，读 `playbooks/mooncakes-publish.md`
 - **`moon ide doc` 返回空、`unimplemented` 或 API 与记忆不符**：先确认项目上下文、依赖、target 与符号索引，再读官方 API；旧的 `@async/fs` 默认 target 陷阱已在 `0.1.20260904` 失效，见 `references/failure-index.md`
-- **`native` run/build 找不到 C 编译器、链接器或 `/usr/bin/lib.exe`**：读官方 C binding skill，再查 failure index；当前 nightly 仍可因 compiler 选择失败，必要时显式设置有效的 `MOON_CC`
+- **`native` run/build 找不到 C 编译器、链接器或 `/usr/bin/lib.exe`**：读官方 C binding skill，再查 failure index；这条现在复现不了（不设 `MOON_CC`、`moon clean` 后重建都能过），只在环境异常时当排查方向
+- **`moon <命令> | head` 打出 `failed printing to stdout: Broken pipe` 并以 134 退出**：moon 没恢复 SIGPIPE 默认处置，每次命中留一个 core dump；先落文件再截断，读 `references/failure-index.md`
+- **`.mbtx` 报 `Import declarations outside frontmatter`**：import 必须夹在文件最开头的 `---` 之间；读 `references/failure-index.md`
 - **Rabbita 页面能 SSR 但首屏数据为空、hydration / static 路径异常**：读 `playbooks/rabbita-fullstack.md`
 - **sync trait 方法里调用 async 函数**：当前 nightly 会报 `E4149`，不再静默忽略 impl；读 `references/failure-index.md`
-- **跨包构造报 `Cannot create values of the read-only type`**：类型需要 `pub(all)`；impl 需要 `pub`，否则下游报 `does not implement trait ... although an impl is defined`；读 `references/failure-index.md`
+- **跨包构造报 `Cannot create values of the read-only type`**：类型需要 `pub(all)`；impl 需要 `pub`，否则下游报 `does not implement trait ...: no impl is defined`；读 `references/failure-index.md`
 - **FFI 传字符串乱码 / `strlen` 异常**：`String::to_bytes()` 是 UTF-16，跨 C FFI 必须 `@utf8.encode()`；读 `references/failure-index.md`
 - **wasm-gc 导入 Node 报 `Cannot find package '_'`**：`imported-string-constants` 没指到 `wasm:js/string-constants`（官方 skill 的示例值 `"_"` 在 Node 下正好坏）；读 `playbooks/js-wasm-interop.md`
 - **`type incompatibility when transforming from/to JS`**：wasm-gc 没开 `use-js-builtin-string`；读 `playbooks/js-wasm-interop.md`

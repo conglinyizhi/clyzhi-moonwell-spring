@@ -7,7 +7,7 @@
 
 - 1：配置文件格式迁移（moon.mod / moon.pkg）
 - 2：moon.work 工作空间
-- 3：moon runwasm
+- 3：moon runwasm（该子命令已从 `moon --help` 移除，仅作历史编号）
 - 4：declare 关键字
 - 5：json_inspect() 写法
 - 6：属性完整列表
@@ -46,8 +46,8 @@
 - OpenAI：`tonyfettes/openai`
 - 多 provider / Anthropic：`QuietlyChan/moonai`
 - MCP：`colmugx/mcp`
-- D-Bus：`conglinyizhi/moondbus@0.1.1`
-- Linux SNI 托盘：`conglinyizhi/moonsni@0.1.1`
+- D-Bus：`conglinyizhi/moondbus@0.1.6`
+- Linux SNI 托盘：`conglinyizhi/moonsni@0.1.5`
 - Rabbita 开发工具：`moonbit-community/warren`
 
 包版本、公开 API 和 target 不是静态事实。使用前走 `mooncakes.md` 的当前查询流程。

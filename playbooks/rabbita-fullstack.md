@@ -17,7 +17,7 @@ Mooncakes 当前可查询到：
 ```text
 moonbit-community/rabbita
 moonbit-community/warren
-hackwaly/moonback
+moonbitlang/moonback
 ```
 
 Warren 是 Rabbita 应用的开发工具，常见入口为：
